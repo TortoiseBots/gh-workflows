@@ -38,7 +38,11 @@ on:
         type: string
         default: ""
       discord_thread_id:
-        description: Thread or forum post to post into; empty = the webhook's channel
+        description: Releases thread (or the addon's forum post) the release is posted to
+        type: string
+        required: true
+      discord_changelog_thread_id:
+        description: Changelog thread; when set, the full list goes there and the Releases thread gets a short announcement
         type: string
         default: ""
 
@@ -195,7 +199,8 @@ jobs:
           NAME: ${{ inputs.name }}
           TAG: ${{ steps.version.outputs.tag }}
           THREAD: ${{ inputs.discord_thread_id }}
+          CHANGELOG_THREAD: ${{ inputs.discord_changelog_thread_id }}
           ZIP: ${{ steps.zip.outputs.file }}
         run: |
           python3 "$SHARED/scripts/discord_post.py" --name "$NAME" --repo "$REPO" --tag "$TAG" \
-            --notes /tmp/release_notes.md --thread-id "$THREAD" --zip "$ZIP"
+            --notes /tmp/release_notes.md --thread-id "$THREAD" --changelog-thread-id "$CHANGELOG_THREAD" --zip "$ZIP"

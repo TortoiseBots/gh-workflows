@@ -12,7 +12,7 @@ Made for educational purposes.
 2. Picks the version: patch, minor or major bump, or a custom `X.Y.Z` / `X.Y.Z-beta`. A suffix makes it a pre-release; an existing tag is refused.
 3. Writes the release notes: the `CHANGELOG.md` section for that version if there is one, otherwise the merged pull requests rewritten in plain language by the model, otherwise GitHub's plain list of pull requests.
 4. Publishes the GitHub release.
-5. Posts it to Discord: into a thread or forum post when `discord_thread_id` is set, otherwise into the webhook's channel.
+5. Posts it to Discord. With `discord_changelog_thread_id` the full list goes to the Changelog thread and a short announcement to the Releases thread (`discord_thread_id`); without it the whole release goes to `discord_thread_id` in one message (addons: their forum post).
 
 With `toc` set it is an **addon release**: it also writes the version into the `.toc` (and `version_lua`), adds the notes to the top of `CHANGELOG.md` when the file exists, commits that to `main`, and attaches an installable zip named after the repository.
 
@@ -55,7 +55,8 @@ jobs:
       # toc: MyAddon.toc
       # test_packages: lua5.1
       # test_command: lua5.1 tests/regression.lua .
-      # discord_thread_id: "123456789012345678"
+      discord_thread_id: "123456789012345678"            # Releases thread
+      discord_changelog_thread_id: "123456789012345679"  # Changelog thread (omit for addons)
     secrets: inherit
 ```
 
@@ -71,9 +72,34 @@ jobs:
 | `zip_exclude` | `tests tools docs knowledge .github .gitignore .luacheckrc` | Paths left out of the addon zip |
 | `test_packages` | empty | apt packages the tests need |
 | `test_command` | empty | Shell commands run first; a failure stops the release |
-| `discord_thread_id` | empty | Thread or forum post for the Discord post |
+| `discord_thread_id` | required | Releases thread, or the addon's forum post |
+| `discord_changelog_thread_id` | empty | Changelog thread; splits the post into changelog + announcement |
 
-### Secrets and variables
+## Issue alert
+
+[`.github/workflows/issue-alert.yml`](.github/workflows/issue-alert.yml) posts each new issue to the project's Issues thread and updates that message when the issue is closed or reopened (the message id is kept in a hidden comment in the issue body).
+
+`.github/workflows/issue-alert.yml` in the project:
+
+```yaml
+name: Issue alert
+
+on:
+  issues:
+    types: [opened, closed, reopened]
+
+jobs:
+  alert:
+    permissions:
+      issues: write
+    uses: TortoiseBots/gh-workflows/.github/workflows/issue-alert.yml@main
+    with:
+      name: MyProject
+      discord_thread_id: "123456789012345680"  # Issues thread
+    secrets: inherit
+```
+
+## Secrets and variables
 
 | Name | Kind | Where |
 | --- | --- | --- |
