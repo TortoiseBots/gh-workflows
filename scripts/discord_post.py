@@ -51,32 +51,34 @@ def main():
 
     if not args.thread_id:
         raise SystemExit("No Releases thread: set the DISCORD_RELEASES_THREAD_ID repository variable")
-    title = f"{args.name} {args.tag}"
+    prerelease = "-" in args.tag
+    title = f"{'🧪' if prerelease else '🚀'} {args.name} {args.tag}"
     username = f"{args.name} Releases"
     release_url = f"https://github.com/{args.repo}/releases/tag/{args.tag}"
     notes = open(args.notes, encoding="utf-8").read().strip()
     fields = []
     if args.zip:
         download = f"https://github.com/{args.repo}/releases/download/{args.tag}/{args.zip}"
-        fields = [{"name": "Download (.zip)", "value": f"[{args.zip}]({download})"}]
+        fields = [{"name": "📦 Download", "value": f"[{args.zip}]({download})"}]
 
     if args.changelog_thread_id:
         parts = split(notes)
         if len(parts) > MAX_PARTS:
             # A first release lists every pull request ever merged; keep the thread readable.
             parts = parts[:MAX_PARTS]
-            parts[-1] += f"\n[Full list on GitHub]({release_url})"
+            parts[-1] += f"\n🔗 [Full list on GitHub]({release_url})"
         for i, part in enumerate(parts, 1):
             suffix = f" ({i}/{len(parts)})" if len(parts) > 1 else ""
             post(webhook, args.changelog_thread_id, username,
-                 {"title": title + suffix, "url": release_url, "description": part, "color": 0x2ECC71})
-        description = (f"A new release of **{args.name}** is out.\n\n"
-                       f"**What changed:** <#{args.changelog_thread_id}>\n"
-                       f"**[Release on GitHub]({release_url})**")
+                 {"title": f"📋 {args.name} {args.tag}{suffix}", "url": release_url, "description": part, "color": 0x2ECC71})
+        kind = "pre-release" if prerelease else "release"
+        description = (f"A new {kind} of **{args.name}** is out.\n\n"
+                       f"📝 **What changed:** <#{args.changelog_thread_id}>\n"
+                       f"🔗 **[Release on GitHub]({release_url})**")
     else:
         description = notes
         if len(description) > 3900:
-            description = description[:3900].rsplit("\n", 1)[0] + f"\n\n[Full list on GitHub]({release_url})"
+            description = description[:3900].rsplit("\n", 1)[0] + f"\n\n🔗 [Full list on GitHub]({release_url})"
 
     embed = {"title": title, "url": release_url, "description": description,
              "color": 0x3498DB if args.changelog_thread_id else 0x2ECC71, "footer": {"text": args.repo}}

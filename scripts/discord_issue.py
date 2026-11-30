@@ -46,15 +46,15 @@ def main():
     labels = ", ".join(l["name"] for l in issue.get("labels", []))
 
     if action == "closed" and issue.get("state_reason") == "not_planned":
-        prefix, color, status = "[Not Planned] ", 0x95A5A6, f"Closed as not planned by @{sender}"
+        prefix, color, status = "🚫 [Not Planned] ", 0x95A5A6, f"Closed as not planned by @{sender}"
     elif action == "closed":
-        prefix, color, status = "[Completed] ", 0x2ECC71, f"Completed by @{sender}"
+        prefix, color, status = "✅ [Completed] ", 0x2ECC71, f"Completed by @{sender}"
     elif action == "reopened":
-        prefix, color, status = "[Reopened] ", 0xE67E22, f"Reopened by @{sender}"
+        prefix, color, status = "🔄 [Reopened] ", 0xE67E22, f"Reopened by @{sender}"
     else:
-        prefix, color, status = "", 0xE67E22, f"Opened by @{issue['user']['login']}"
+        prefix, color, status = "🐛 ", 0xE67E22, f"Opened by @{issue['user']['login']}"
     if labels:
-        status += f" • {labels}"
+        status += f" • 🏷️ {labels}"
     payload = {
         "username": f"{args.name} Issues",
         "embeds": [{
