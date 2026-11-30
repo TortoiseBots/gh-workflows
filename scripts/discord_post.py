@@ -47,6 +47,8 @@ def main():
         print("No DISCORD_WEBHOOK_URL secret, skipping the Discord post")
         return
 
+    if not args.thread_id:
+        raise SystemExit("No Releases thread: set the DISCORD_RELEASES_THREAD_ID repository variable")
     title = f"{args.name} {args.tag}"
     username = f"{args.name} Releases"
     release_url = f"https://github.com/{args.repo}/releases/tag/{args.tag}"

@@ -35,6 +35,8 @@ def main():
         print("No DISCORD_WEBHOOK_URL secret, skipping the Discord post")
         return
 
+    if not args.thread_id:
+        raise SystemExit("No Issues thread: set the DISCORD_ISSUES_THREAD_ID repository variable")
     event = json.load(open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8"))
     action = event.get("action", "opened")
     issue = event["issue"]

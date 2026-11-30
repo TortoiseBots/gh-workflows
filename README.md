@@ -55,8 +55,8 @@ jobs:
       # toc: MyAddon.toc
       # test_packages: lua5.1
       # test_command: lua5.1 tests/regression.lua .
-      discord_thread_id: "123456789012345678"            # Releases thread
-      discord_changelog_thread_id: "123456789012345679"  # Changelog thread (omit for addons)
+      discord_thread_id: ${{ vars.DISCORD_RELEASES_THREAD_ID }}
+      discord_changelog_thread_id: ${{ vars.DISCORD_CHANGELOG_THREAD_ID }}  # omit for addons
     secrets: inherit
 ```
 
@@ -95,7 +95,7 @@ jobs:
     uses: TortoiseBots/gh-workflows/.github/workflows/issue-alert.yml@main
     with:
       name: MyProject
-      discord_thread_id: "123456789012345680"  # Issues thread
+      discord_thread_id: ${{ vars.DISCORD_ISSUES_THREAD_ID }}
     secrets: inherit
 ```
 
@@ -106,3 +106,6 @@ jobs:
 | `DISCORD_WEBHOOK_URL` | secret | Per project (one webhook per Discord channel); an organisation secret for the addons forum. Missing = no Discord post. |
 | `OPENCODE_API_KEY` | secret | Organisation. Missing = GitHub's plain list of pull requests. |
 | `OPENCODE_ENDPOINT`, `OPENCODE_MODEL` | variable | Organisation. `OPENCODE_REASONING_EFFORT` is optional. |
+| `DISCORD_RELEASES_THREAD_ID` | variable | Per project: Releases thread, or the addon's forum post. Missing = the release stops before posting. |
+| `DISCORD_CHANGELOG_THREAD_ID` | variable | Per project (not addons): Changelog thread. |
+| `DISCORD_ISSUES_THREAD_ID` | variable | Per project: Issues thread for the issue alert. |
