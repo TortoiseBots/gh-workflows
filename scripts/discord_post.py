@@ -11,6 +11,8 @@ import json
 import os
 import urllib.request
 
+MAX_PARTS = 3
+
 
 def split(text, limit=3900):
     parts, current = [], ""
@@ -60,6 +62,10 @@ def main():
 
     if args.changelog_thread_id:
         parts = split(notes)
+        if len(parts) > MAX_PARTS:
+            # A first release lists every pull request ever merged; keep the thread readable.
+            parts = parts[:MAX_PARTS]
+            parts[-1] += f"\n[Full list on GitHub]({release_url})"
         for i, part in enumerate(parts, 1):
             suffix = f" ({i}/{len(parts)})" if len(parts) > 1 else ""
             post(webhook, args.changelog_thread_id, username,
