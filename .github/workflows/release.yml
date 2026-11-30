@@ -1,0 +1,201 @@
+name: Release
+
+# Shared manual release. Called from a project's own release workflow with
+# `secrets: inherit`; see README.md for the caller.
+on:
+  workflow_call:
+    inputs:
+      name:
+        description: Display name used in the release title and the Discord post
+        type: string
+        required: true
+      bump:
+        description: patch, minor, major or custom (the first word decides)
+        type: string
+        default: patch
+      custom_version:
+        description: X.Y.Z or X.Y.Z-suffix; used instead of the bump when set
+        type: string
+        default: ""
+      toc:
+        description: Addon .toc file. When set, the release is an addon release (see README.md)
+        type: string
+        default: ""
+      version_lua:
+        description: Lua file whose `VERSION = "..."` is set to the new version (addons only)
+        type: string
+        default: ""
+      zip_exclude:
+        description: Space-separated paths left out of the addon zip
+        type: string
+        default: "tests tools docs knowledge .github .gitignore .luacheckrc"
+      test_packages:
+        description: Space-separated apt packages the tests need
+        type: string
+        default: ""
+      test_command:
+        description: Shell commands run before releasing; a failure stops the release
+        type: string
+        default: ""
+      discord_thread_id:
+        description: Thread or forum post to post into; empty = the webhook's channel
+        type: string
+        default: ""
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+      SHARED: ${{ github.workspace }}/.gh-workflows
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Checkout shared scripts
+        uses: actions/checkout@v4
+        with:
+          repository: TortoiseBots/gh-workflows
+          ref: main
+          path: .gh-workflows
+
+      - name: Run tests
+        if: inputs.test_command != ''
+        env:
+          PACKAGES: ${{ inputs.test_packages }}
+        run: |
+          if [ -n "$PACKAGES" ]; then
+            sudo apt-get update -qq && sudo apt-get install -y $PACKAGES
+          fi
+          ${{ inputs.test_command }}
+
+      - name: Compute version
+        id: version
+        env:
+          BUMP: ${{ inputs.bump }}
+          CUSTOM_VER: ${{ inputs.custom_version }}
+          TOC: ${{ inputs.toc }}
+        run: |
+          python3 - << 'EOF'
+          import os, re, subprocess
+
+          semver = r"\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?"
+          tags = subprocess.run(["git", "tag", "--list", "v*"], capture_output=True, text=True,
+                                check=True).stdout.split()
+          toc = os.environ["TOC"]
+          if toc:
+              m = re.search(r"(?m)^## Version:\s*(\d+\.\d+\.\d+)", open(toc, encoding="utf-8").read())
+              if not m:
+                  raise SystemExit(f"no X.Y.Z '## Version:' line in {toc}")
+              current = m.group(1)
+          else:
+              found = sorted((t for t in tags if re.fullmatch("v" + semver, t)),
+                             key=lambda t: tuple(map(int, re.match(r"v(\d+)\.(\d+)\.(\d+)", t).groups())))
+              current = found[-1][1:] if found else "0.0.0"
+          maj, min_, pat = map(int, re.match(r"(\d+)\.(\d+)\.(\d+)", current).groups())
+
+          bump = os.environ["BUMP"].strip().lower()
+          custom = os.environ["CUSTOM_VER"].strip().lstrip("v")
+          if custom or bump.startswith("custom"):
+              if not re.fullmatch(semver, custom):
+                  raise SystemExit(f"custom version must be X.Y.Z or X.Y.Z-suffix, got '{custom}'")
+              target = custom
+          elif bump.startswith("major"):
+              target = f"{maj + 1}.0.0"
+          elif bump.startswith("minor"):
+              target = f"{maj}.{min_ + 1}.0"
+          else:
+              target = f"{maj}.{min_}.{pat + 1}"
+
+          if f"v{target}" in tags:
+              raise SystemExit(f"tag v{target} already exists")
+          print(f"Release version: {target} (was {current})")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"version={target}\ntag=v{target}\n")
+              f.write(f"prerelease={'true' if '-' in target else 'false'}\n")
+          EOF
+
+      - name: Write release notes
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          OPENCODE_ENDPOINT: ${{ vars.OPENCODE_ENDPOINT }}
+          OPENCODE_MODEL: ${{ vars.OPENCODE_MODEL }}
+          OPENCODE_REASONING_EFFORT: ${{ vars.OPENCODE_REASONING_EFFORT }}
+          NAME: ${{ inputs.name }}
+          VERSION: ${{ steps.version.outputs.version }}
+          ADDON: ${{ inputs.toc != '' }}
+        run: |
+          EXTRA=()
+          [ "$ADDON" = "true" ] && EXTRA=(--prepend-changelog)
+          python3 "$SHARED/scripts/release_notes.py" --name "$NAME" --repo "$REPO" \
+            --version "$VERSION" --target "$(git rev-parse HEAD)" --out /tmp/release_notes.md "${EXTRA[@]}"
+
+      - name: Bump addon version, commit and tag
+        if: inputs.toc != ''
+        env:
+          TOC: ${{ inputs.toc }}
+          VERSION_LUA: ${{ inputs.version_lua }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          python3 - << 'EOF'
+          import os, re
+          v = os.environ["VERSION"]
+          toc = os.environ["TOC"]
+          text = open(toc, encoding="utf-8").read()
+          open(toc, "w", encoding="utf-8").write(re.sub(r"(?m)^## Version:.*$", f"## Version: {v}", text))
+          lua = os.environ["VERSION_LUA"]
+          if lua:
+              text = open(lua, encoding="utf-8").read()
+              open(lua, "w", encoding="utf-8").write(re.sub(r'(VERSION\s*=\s*")[^"]*(")', rf"\g<1>{v}\g<2>", text, count=1))
+          EOF
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add "$TOC"
+          [ -n "$VERSION_LUA" ] && git add "$VERSION_LUA"
+          [ -f CHANGELOG.md ] && git add CHANGELOG.md
+          git commit -m "release $TAG [skip ci]"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          git tag "$TAG"
+          git push origin "$TAG"
+
+      - name: Package addon zip
+        if: inputs.toc != ''
+        id: zip
+        env:
+          EXCLUDE: ${{ inputs.zip_exclude }}
+          NAME: ${{ github.event.repository.name }}
+        run: |
+          SPECS=()
+          for p in $EXCLUDE; do SPECS+=(":!$p"); done
+          git archive --format=zip --prefix="$NAME/" -o "/tmp/$NAME.zip" HEAD -- . "${SPECS[@]}"
+          echo "file=$NAME.zip" >> "$GITHUB_OUTPUT"
+
+      - name: Create GitHub release
+        env:
+          NAME: ${{ inputs.name }}
+          TAG: ${{ steps.version.outputs.tag }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+          ZIP: ${{ steps.zip.outputs.file }}
+        run: |
+          ARGS=(--repo "$REPO" --title "$NAME $TAG" --notes-file /tmp/release_notes.md --target "$(git rev-parse HEAD)")
+          if [ "$PRERELEASE" = "true" ]; then ARGS+=(--prerelease); else ARGS+=(--latest); fi
+          ASSETS=()
+          [ -n "$ZIP" ] && ASSETS=("/tmp/$ZIP")
+          gh release create "$TAG" "${ASSETS[@]}" "${ARGS[@]}"
+
+      - name: Post the release to Discord
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          NAME: ${{ inputs.name }}
+          TAG: ${{ steps.version.outputs.tag }}
+          THREAD: ${{ inputs.discord_thread_id }}
+          ZIP: ${{ steps.zip.outputs.file }}
+        run: |
+          python3 "$SHARED/scripts/discord_post.py" --name "$NAME" --repo "$REPO" --tag "$TAG" \
+            --notes /tmp/release_notes.md --thread-id "$THREAD" --zip "$ZIP"
