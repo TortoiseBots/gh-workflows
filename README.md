@@ -10,7 +10,7 @@ Made for educational purposes.
 
 1. Runs the project's tests, if it has any.
 2. Picks the version: patch, minor or major bump, or a custom `X.Y.Z` / `X.Y.Z-beta`. A suffix makes it a pre-release; an existing tag is refused.
-3. Writes the release notes: the `CHANGELOG.md` section for that version if there is one, otherwise the merged pull requests rewritten in plain language by the model, otherwise GitHub's plain list of pull requests.
+3. Writes the release notes: the `CHANGELOG.md` section for that version if there is one, otherwise GitHub's list of merged pull requests by title.
 4. Publishes the GitHub release.
 5. Posts it to Discord. With `discord_changelog_thread_id` the full list goes to the Changelog thread and a short announcement to the Releases thread (`discord_thread_id`); without it the whole release goes to `discord_thread_id` in one message (addons: their forum post).
 
@@ -104,8 +104,6 @@ jobs:
 | Name | Kind | Where |
 | --- | --- | --- |
 | `DISCORD_WEBHOOK_URL` | secret | Per project (one webhook per Discord channel); an organisation secret for the addons forum. Missing = no Discord post. |
-| `OPENCODE_API_KEY` | secret | Organisation. Missing = GitHub's plain list of pull requests. |
-| `OPENCODE_ENDPOINT`, `OPENCODE_MODEL` | variable | Organisation. `OPENCODE_REASONING_EFFORT` is optional. |
 | `DISCORD_RELEASES_THREAD_ID` | variable | Per project: Releases thread, or the addon's forum post. Missing = the release stops before posting. |
 | `DISCORD_CHANGELOG_THREAD_ID` | variable | Per project (not addons): Changelog thread. |
 | `DISCORD_ISSUES_THREAD_ID` | variable | Per project: Issues thread for the issue alert. |

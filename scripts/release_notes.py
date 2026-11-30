@@ -2,22 +2,16 @@
 """Write the release notes for one version to a file.
 
 Order: the CHANGELOG.md section for the version, else GitHub's list of merged
-pull requests rewritten in plain language by the model (OPENCODE_API_KEY,
-OPENCODE_ENDPOINT, OPENCODE_MODEL), else that list as it is.
+pull requests by title.
 With --prepend-changelog, notes that did not come from CHANGELOG.md are also
 added to the top of CHANGELOG.md when the file exists.
 """
 
 import argparse
 import datetime
-import json
-import os
 import pathlib
 import re
 import subprocess
-import sys
-import urllib.request
-import uuid
 
 
 def changelog_section(path, version):
@@ -43,49 +37,6 @@ def github_notes(repo, tag, target):
          "-f", f"tag_name={tag}", "-f", f"target_commitish={target}", "--jq", ".body"],
         capture_output=True, text=True, check=True)
     return result.stdout.strip()
-
-
-def rewrite_with_model(name, repo, notes):
-    key = os.environ.get("OPENCODE_API_KEY", "").strip()
-    endpoint = os.environ.get("OPENCODE_ENDPOINT", "").strip()
-    model = os.environ.get("OPENCODE_MODEL", "").strip()
-    if not (key and endpoint and model):
-        print("No model configured, using GitHub's list of pull requests")
-        return ""
-    system_prompt = (
-        f"You write release notes for {name} (https://github.com/{repo}).\n"
-        "Rules:\n"
-        "1. Group the changes under short '### Category' headers; only categories that have changes.\n"
-        "2. One plain-language bullet per change saying what is different for the person using it.\n"
-        "3. End each bullet with the pull request link exactly as it appears in the input.\n"
-        "4. Skip pure housekeeping (version bumps, CI-only tweaks) unless nothing else changed.\n"
-        "5. Output only the markdown, no introduction or sign-off."
-    )
-    payload = {
-        "model": model,
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": f"Rewrite these merged pull requests as release notes:\n\n{notes}"},
-        ],
-        "temperature": 0.3,
-    }
-    effort = os.environ.get("OPENCODE_REASONING_EFFORT", "").strip()
-    if effort:
-        payload["reasoning_effort"] = effort
-    url = endpoint if endpoint.endswith("/chat/completions") else endpoint.rstrip("/") + "/chat/completions"
-    req = urllib.request.Request(url, data=json.dumps(payload).encode(), method="POST", headers={
-        "Content-Type": "application/json",
-        "Authorization": f"Bearer {key}",
-        # The endpoint rejects the default urllib agent.
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
-        "x-opencode-session": str(uuid.uuid4()),
-    })
-    try:
-        with urllib.request.urlopen(req, timeout=300) as resp:
-            return json.loads(resp.read())["choices"][0]["message"]["content"].strip()
-    except Exception as e:  # The release must not fail because of the model.
-        print(f"Model call failed, using GitHub's list of pull requests: {e}", file=sys.stderr)
-        return ""
 
 
 def prepend_changelog(path, tag, notes):
@@ -119,14 +70,7 @@ def main():
     if notes:
         print("Notes from CHANGELOG.md")
     else:
-        listed = github_notes(args.repo, tag, args.target)
-        full_line = next((l for l in listed.splitlines() if l.startswith("**Full Changelog**")), "")
-        notes = ""
-        if "https://github.com/" in listed.replace(full_line, ""):
-            notes = rewrite_with_model(args.name, args.repo, listed)
-            if notes and full_line:
-                notes += f"\n\n{full_line}"
-        notes = notes or listed or "Maintenance release."
+        notes = github_notes(args.repo, tag, args.target) or "Maintenance release."
         if args.prepend_changelog:
             prepend_changelog(changelog, tag, notes)
     pathlib.Path(args.out).write_text(notes + "\n", encoding="utf-8")

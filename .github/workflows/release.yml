@@ -125,10 +125,6 @@ jobs:
 
       - name: Write release notes
         env:
-          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
-          OPENCODE_ENDPOINT: ${{ vars.OPENCODE_ENDPOINT }}
-          OPENCODE_MODEL: ${{ vars.OPENCODE_MODEL }}
-          OPENCODE_REASONING_EFFORT: ${{ vars.OPENCODE_REASONING_EFFORT }}
           NAME: ${{ inputs.name }}
           VERSION: ${{ steps.version.outputs.version }}
           ADDON: ${{ inputs.toc != '' }}
